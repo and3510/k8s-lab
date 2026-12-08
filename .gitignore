@@ -1,5 +1,10 @@
-
 .env
 
+# Vagrant: estado local das VMs e comando de join (contém token do cluster)
+vagrant/.vagrant/
+vagrant/join-command.sh
+
+# Binário local do app
+app/goserver
 
 www*

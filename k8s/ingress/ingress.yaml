@@ -1,0 +1,27 @@
+# Expõe o goserver com TLS emitido pelo cert-manager (Let's Encrypt).
+# Troque goserver.example.com por um domínio seu apontando para o cluster:
+# o desafio HTTP-01 só funciona com DNS público.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: goserver
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: goserver.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: goserver-service
+                port:
+                  number: 9005
+  tls:
+    - hosts:
+        - goserver.example.com
+      secretName: goserver-tls
