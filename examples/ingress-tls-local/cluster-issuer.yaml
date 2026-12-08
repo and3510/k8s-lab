@@ -1,14 +1,21 @@
+# Domínios .local não podem ser validados pelo Let's Encrypt, então este
+# exemplo usa um emissor autoassinado do cert-manager. O Certificate abaixo
+# cria o Secret tls-example-local que o Ingress usa.
 apiVersion: cert-manager.io/v1
 kind: ClusterIssuer
 metadata:
-  name: letsencrypt
+  name: selfsigned
 spec:
-  acme:
-    email: and.dovale@gmail.com
-    server: https://acme-v02.api.letsencrypt.org/directory
-    privateKeySecretRef:
-      name: letsencrypt-tls
-    solvers:
-      - http01:
-          ingress:
-            class: nginx
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: tls-example-local
+spec:
+  secretName: tls-example-local
+  dnsNames:
+    - www.example.com.local
+  issuerRef:
+    name: selfsigned
+    kind: ClusterIssuer

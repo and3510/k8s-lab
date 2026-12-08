@@ -1,53 +1,60 @@
+// goserver: app de estudo para demonstrar ConfigMap, Secret e probes no Kubernetes.
 package main
 
 import (
 	"fmt"
-	"io/ioutil"
 	"log"
 	"net/http"
 	"os"
 	"time"
 )
 
+// startedAt marca a subida do processo: /healthz responde 500 nos primeiros
+// 10s, simulando uma aplicação lenta para demonstrar startupProbe e readinessProbe.
 var startedAt = time.Now()
 
+const familyFile = "/go/myfamily/family.txt"
+
 func main() {
-	http.HandleFunc("/healthz", Healthz)
-	http.HandleFunc("/secret", Secret)
-	http.HandleFunc("/configmap", ConfigMap)
-	http.HandleFunc("/", Hello)
-	http.ListenAndServe(":8000", nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", healthz)
+	mux.HandleFunc("/secret", secret)
+	mux.HandleFunc("/configmap", configMap)
+	mux.HandleFunc("/", hello)
+
+	addr := ":8000"
+	log.Printf("goserver ouvindo em %s", addr)
+	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	log.Fatal(srv.ListenAndServe())
 }
 
-func Hello(w http.ResponseWriter, r *http.Request) {
-	name := os.Getenv("NAME")
-	age := os.Getenv("AGE")
-	fmt.Fprintf(w, "Hello, I'm %s. I'm %s.", name, age)
+// hello lê variáveis vindas do ConfigMap goserver-env (envFrom).
+func hello(w http.ResponseWriter, _ *http.Request) {
+	fmt.Fprintf(w, "Hello, I'm %s. I'm %s.", os.Getenv("NAME"), os.Getenv("AGE"))
 }
 
-func Secret(w http.ResponseWriter, r *http.Request) {
-	user := os.Getenv("USERNAME")
-	password := os.Getenv("PASSWORD")
-	fmt.Fprintf(w, "User: %s. Password: %s", user, password)
+// secret mostra valores vindos do Secret goserver-secret.
+// Só para estudo: nunca exponha segredos numa API de verdade.
+func secret(w http.ResponseWriter, _ *http.Request) {
+	fmt.Fprintf(w, "User: %s. Password: %s", os.Getenv("USERNAME"), os.Getenv("PASSWORD"))
 }
 
-func ConfigMap(w http.ResponseWriter, r *http.Request) {
-	data, err := ioutil.ReadFile("/go/myfamily/family.txt")
+// configMap lê o arquivo montado a partir do ConfigMap configmap-family.
+func configMap(w http.ResponseWriter, _ *http.Request) {
+	data, err := os.ReadFile(familyFile)
 	if err != nil {
-		log.Fatalf("Error reading file: ", err)
+		http.Error(w, "não consegui ler "+familyFile+": "+err.Error(), http.StatusInternalServerError)
+		return
 	}
 	fmt.Fprintf(w, "My Family: %s.", string(data))
 }
 
-
-func Healthz(w http.ResponseWriter, r *http.Request) {
-  duration := time.Since(startedAt)
- 
-  if duration.Seconds() < 10 {
-    w.WriteHeader(500)
-    w.Write([]byte(fmt.Sprintf("Duration: %v", duration.Seconds())))
-  } else {
-    w.WriteHeader(200)
-    w.Write([]byte("ok"))
-  }
+func healthz(w http.ResponseWriter, _ *http.Request) {
+	duration := time.Since(startedAt)
+	if duration < 10*time.Second {
+		w.WriteHeader(http.StatusInternalServerError)
+		fmt.Fprintf(w, "Duration: %.1fs", duration.Seconds())
+		return
+	}
+	_, _ = w.Write([]byte("ok"))
 }

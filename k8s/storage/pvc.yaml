@@ -1,8 +1,10 @@
+# Reivindica o PV "pv1" (mesma storageClassName).
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: goserver-pvc
 spec:
+  storageClassName: manual
   accessModes:
     - ReadWriteOnce
   resources:

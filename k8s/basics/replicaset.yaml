@@ -16,4 +16,4 @@ spec:
     spec:
       containers:
         - name: goserver
-          image: and3510/hello-go:latest
+          image: and3510/hello-go:v7.0

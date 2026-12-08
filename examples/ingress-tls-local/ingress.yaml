@@ -5,7 +5,8 @@ metadata:
   annotations:
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
-  ingressClassName: nginx  # <-- esta linha é fundamental!
+  # Sem ingressClassName o Ingress não é atendido por nenhum controller.
+  ingressClassName: nginx
   tls:
   - hosts:
     - www.example.com.local
