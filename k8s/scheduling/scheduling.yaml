@@ -1,0 +1,42 @@
+# Anti-affinity: tenta pôr cada réplica em um nó diferente.
+# PodDisruptionBudget: durante um "kubectl drain", mantém ao menos 1 no ar.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-distribuido
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web-distribuido
+  template:
+    metadata:
+      labels:
+        app: web-distribuido
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: web-distribuido
+      containers:
+        - name: nginx
+          image: nginx:1.27
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web-distribuido
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: web-distribuido

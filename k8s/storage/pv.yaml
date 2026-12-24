@@ -1,6 +1,6 @@
-# PersistentVolume provisionado manualmente (hostPath). Só faz sentido em
-# cluster de um nó (minikube/kind); em produção use uma StorageClass com
-# provisionamento dinâmico.
+# PersistentVolume provisionado manualmente (hostPath). O dado fica no disco do
+# nó onde o pod rodar: se ele mudar de nó, não leva os arquivos. Para o dia a
+# dia use a StorageClass local-path, que provisiona sob demanda.
 apiVersion: v1
 kind: PersistentVolume
 metadata:

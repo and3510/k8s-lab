@@ -1,0 +1,27 @@
+# kube-prometheus-stack reduzido para caber nas VMs do laboratório.
+alertmanager:
+  enabled: false
+
+# No kubeadm estes componentes só escutam em 127.0.0.1 e apareceriam como fora do ar.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    retention: 1d
+    scrapeInterval: 60s
+    resources:
+      requests:
+        cpu: 100m
+        memory: 400Mi
+
+grafana:
+  service:
+    type: NodePort
+    nodePort: 30030

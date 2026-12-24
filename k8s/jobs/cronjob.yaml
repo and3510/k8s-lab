@@ -1,0 +1,20 @@
+# CronJob: chama o goserver a cada 5 minutos (aplique k8s/app antes).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: verifica-goserver
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: wget
+              image: busybox:1.36
+              command: ["wget", "-qO-", "http://goserver-service:9005/"]
