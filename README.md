@@ -41,7 +41,11 @@ No seu computador não é preciso instalar Kubernetes, `kubectl` nem Docker. Den
 
 ## 1. Subindo o cluster
 
-No seu computador: Vagrant, `rsync` e um hypervisor, que pode ser libvirt/KVM (com o plugin `vagrant-libvirt`) ou VirtualBox. O Vagrant cria sozinho as chaves SSH das VMs. O padrão é o mínimo: 2 VMs e 3,5 GB de RAM no total.
+No seu computador: Vagrant, `rsync` e um hypervisor, que pode ser libvirt/KVM (com o plugin `vagrant-libvirt`) ou VirtualBox. O Vagrant cria sozinho as chaves SSH das VMs. O computador precisa ser x86_64 (amd64).
+
+No libvirt, seu usuário precisa acessar o serviço do sistema. Teste com `virsh -c qemu:///system list`; se for negado, rode `sudo usermod -aG libvirt $USER` e reinicie a sessão.
+
+ O padrão é o mínimo: 2 VMs e 3,5 GB de RAM no total.
 
 ```bash
 cd vagrant
