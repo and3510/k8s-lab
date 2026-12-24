@@ -13,7 +13,8 @@ import (
 // 10s, simulando uma aplicação lenta para demonstrar startupProbe e readinessProbe.
 var startedAt = time.Now()
 
-const familyFile = "/go/myfamily/family.txt"
+// É var, e não const, para os testes poderem apontar para outro arquivo.
+var familyFile = "/go/myfamily/family.txt"
 
 func main() {
 	mux := http.NewServeMux()

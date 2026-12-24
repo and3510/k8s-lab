@@ -2,7 +2,7 @@
 
 <div align="center">
 
-[![ci](https://github.com/and3510/k8s-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/and3510/k8s-lab/actions/workflows/ci.yml)
+[![ci](https://github.com/and3510/k8s-lab/actions/workflows/ci.yml/badge.svg?event=pull_request)](https://github.com/and3510/k8s-lab/actions/workflows/ci.yml)
 ![Kubernetes](https://img.shields.io/badge/kubernetes-326CE5?logo=kubernetes&logoColor=white)
 ![Vagrant](https://img.shields.io/badge/vagrant-1868F2?logo=vagrant&logoColor=white)
 ![Go](https://img.shields.io/badge/go-00ADD8?logo=go&logoColor=white)
@@ -208,11 +208,13 @@ Há um só control-plane, então não existe alta disponibilidade. Service do ti
 
 ## Validação contínua
 
-O [CI](.github/workflows/ci.yml) roda a cada push e pull request:
+O [CI](.github/workflows/ci.yml) roda em cada pull request:
 
-- `gofmt`, `go vet` e build do app
+- `gofmt`, `go vet`, testes do app e geração da imagem, sem publicar
 - [kubeconform](https://github.com/yannh/kubeconform) em todos os manifests (APIs válidas para o Kubernetes atual)
 - `shellcheck` nos scripts
+
+Depois do merge, se `app/` mudou, o workflow [imagem](.github/workflows/imagem.yml) repete os testes e publica a imagem. Uma versão já publicada nunca é sobrescrita: para lançar outra, aumente `TAG` no workflow e a versão nos manifests.
 
 ## Para ir além
 

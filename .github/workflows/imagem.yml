@@ -1,27 +1,22 @@
 name: imagem
 
-# Gera a imagem do goserver com o ko (sem Docker e sem Dockerfile).
-# Em pull request só compila; na main publica em ghcr.io/and3510/hello-go.
-# Mudou o app? Aumente TAG aqui e a versão nos manifests (k8s/app e k8s/basics).
+# Depois do merge na main, testa o goserver e publica a imagem em
+# ghcr.io/and3510/hello-go com o ko (sem Docker e sem Dockerfile).
+# Nova versão do app? Aumente TAG aqui e a versão em k8s/app e k8s/basics.
 on:
   push:
     branches: [main]
-    paths: ["app/**", ".github/workflows/imagem.yml"]
-  pull_request:
     paths: ["app/**", ".github/workflows/imagem.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
 
 env:
   TAG: v8.0
-  KO_DOCKER_REPO: ghcr.io/and3510/hello-go
-  KO_DEFAULTBASEIMAGE: gcr.io/distroless/static-debian12:nonroot
 
 jobs:
-  imagem:
+  testes:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -31,14 +26,48 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: app/go.mod
+      - run: go test -v ./...
+
+  publicar:
+    needs: testes
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    defaults:
+      run:
+        working-directory: app
+    env:
+      KO_DOCKER_REPO: ghcr.io/and3510/hello-go
+      KO_DEFAULTBASEIMAGE: gcr.io/distroless/static-debian12:nonroot
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ver se a versão já foi publicada
+        id: versao
+        run: |
+          token=$(curl -fsS -u "$GITHUB_ACTOR:$GH_TOKEN" \
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:and3510/hello-go:pull" | jq -r .token)
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" \
+            -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json" \
+            "https://ghcr.io/v2/and3510/hello-go/manifests/$TAG")
+          case "$status" in
+            200) echo "existe=sim" >> "$GITHUB_OUTPUT"
+                 echo "::warning::$TAG já está publicada e não será sobrescrita. Para lançar outra, aumente TAG." ;;
+            404) echo "existe=nao" >> "$GITHUB_OUTPUT" ;;
+            *)   echo "Resposta inesperada do ghcr.io: $status"; exit 1 ;;
+          esac
+      - uses: actions/setup-go@v5
+        if: steps.versao.outputs.existe == 'nao'
+        with:
+          go-version-file: app/go.mod
       - uses: ko-build/setup-ko@v0.9
+        if: steps.versao.outputs.existe == 'nao'
         with:
           version: v0.19.2
-      - name: Compilar sem publicar
-        if: github.ref != 'refs/heads/main'
-        run: ko build --bare --push=false --platform=linux/amd64 --tags "$TAG" .
       - name: Publicar
-        if: github.ref == 'refs/heads/main'
+        if: steps.versao.outputs.existe == 'nao'
         run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | ko login ghcr.io --username "${{ github.actor }}" --password-stdin
+          echo "$GH_TOKEN" | ko login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           ko build --bare --platform=linux/amd64 --tags "$TAG" .
