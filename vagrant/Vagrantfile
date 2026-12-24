@@ -1,6 +1,9 @@
-# Memória das VMs em MB. Ex.: WORKER_MEM=4096 vagrant up
+# Padrão mínimo: 1 master + 1 worker, 3,5 GB de RAM no total.
+# Para aumentar, exporte antes de usar o vagrant. Ex.: export WORKERS=2 WORKER_MEM=4096
+WORKERS = Integer(ENV.fetch("WORKERS", "1"))
+# O kubeadm exige pelo menos 1700 MB e 2 CPUs no control-plane.
 MASTER_MEM = ENV.fetch("MASTER_MEM", "2048")
-WORKER_MEM = ENV.fetch("WORKER_MEM", "2048")
+WORKER_MEM = ENV.fetch("WORKER_MEM", "1536")
 
 # Só repassa às VMs o que foi definido; os padrões ficam nos scripts.
 LAB_ENV = ENV.to_h.slice("K8S_VERSION", "CONTAINERD_VERSION", "FLANNEL_VERSION")
@@ -23,13 +26,14 @@ Vagrant.configure("2") do |config|
 
             master.vm.provider "virtualbox" do |vb|
               vb.gui = false
+              vb.linked_clone = true  # as VMs dividem o mesmo disco base
               vb.cpus = 2
               vb.memory = MASTER_MEM
             end
         end
     end
 
-    (1..2).each do |i|
+    (1..WORKERS).each do |i|
         config.vm.define "worker-#{i}" do |worker|
             worker.vm.box = "ubuntu/jammy64"
             worker.vm.hostname = "worker-#{i}"
@@ -43,6 +47,7 @@ Vagrant.configure("2") do |config|
 
             worker.vm.provider "virtualbox" do |vb|
               vb.gui = false
+              vb.linked_clone = true  # as VMs dividem o mesmo disco base
               vb.cpus = 1
               vb.memory = WORKER_MEM
             end
