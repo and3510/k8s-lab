@@ -9,7 +9,7 @@
 
 </div>
 
-Laboratório de estudos de **Kubernetes** que roda **inteiro dentro de VMs**: um cluster **kubeadm** de verdade (Vagrant + VirtualBox) e manifests que mostram, com um app Go próprio, os recursos mais usados no dia a dia.
+Laboratório de estudos de **Kubernetes** que roda **inteiro dentro de VMs**: um cluster **kubeadm** de verdade (Vagrant com libvirt/KVM ou VirtualBox) e manifests que mostram, com um app Go próprio, os recursos mais usados no dia a dia.
 
 No seu computador não é preciso instalar Kubernetes, `kubectl` nem Docker. Dentro das VMs, quem roda os containers é o **containerd**.
 
@@ -41,7 +41,7 @@ No seu computador não é preciso instalar Kubernetes, `kubectl` nem Docker. Den
 
 ## 1. Subindo o cluster
 
-No seu computador: VirtualBox, Vagrant e um par de chaves em `~/.ssh/id_rsa` (só a chave pública é copiada para as VMs). O padrão é o mínimo: 2 VMs e 3,5 GB de RAM no total.
+No seu computador: Vagrant, `rsync` e um hypervisor, que pode ser libvirt/KVM (com o plugin `vagrant-libvirt`) ou VirtualBox. O Vagrant cria sozinho as chaves SSH das VMs. O padrão é o mínimo: 2 VMs e 3,5 GB de RAM no total.
 
 ```bash
 cd vagrant
@@ -49,7 +49,7 @@ vagrant up                      # master-1 (192.168.56.11) e worker-1 (192.168.5
 vagrant ssh master-1
 ```
 
-**Daqui em diante, todos os comandos rodam dentro da `master-1`**, onde o repositório aparece em `/k8s-lab`:
+**Daqui em diante, todos os comandos rodam dentro da `master-1`**, onde há uma cópia do repositório em `/k8s-lab`:
 
 ```bash
 cd /k8s-lab
@@ -58,6 +58,7 @@ kubectl get nodes -o wide
 
 | No seu computador, em `vagrant/` | Efeito |
 |---|---|
+| `vagrant rsync master-1` | envia para a VM os arquivos que você mudou |
 | `vagrant halt` | desliga as VMs e libera a memória |
 | `vagrant up` | liga de novo |
 | `vagrant destroy -f` | apaga o cluster inteiro |
@@ -73,10 +74,10 @@ Para um laboratório maior, exporte as variáveis **antes** do `vagrant up` e ma
 O que os scripts fazem:
 
 - [`common.sh`](vagrant/common.sh): módulos do kernel e sysctl de rede, containerd oficial com cgroup `systemd`, swap desligada, kubeadm/kubelet/kubectl travados na versão `K8S_VERSION` (padrão `v1.36`) e `--node-ip` na rede privada.
-- [`master.sh`](vagrant/master.sh): `kubeadm init`, kubeconfig, CNI flannel na rede privada, StorageClass padrão (`local-path`) e o comando de join.
-- [`worker.sh`](vagrant/worker.sh): espera o comando de join e entra no cluster.
+- [`master.sh`](vagrant/master.sh): `kubeadm init`, kubeconfig, CNI flannel na rede privada e StorageClass padrão (`local-path`).
+- [`worker.sh`](vagrant/worker.sh): espera a API do master e entra no cluster.
 
-> O `join-command.sh` tem o token do cluster e fica fora do git (`.gitignore`).
+> O token de join é sorteado no primeiro uso e fica em `vagrant/.vagrant/`, fora do git.
 
 ## 2. Addons
 

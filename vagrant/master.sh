@@ -1,17 +1,17 @@
 #!/bin/bash
-# Inicializa o control-plane, instala o flannel e publica o comando de join
-# em /vagrant (pasta compartilhada) para os workers.
+# Inicializa o control-plane, instala o flannel e a StorageClass padrão.
+# O token de join (JOIN_TOKEN) vem do Vagrantfile.
 set -euo pipefail
 
 FLANNEL_VERSION="${FLANNEL_VERSION:-v0.28.11}"
 LOCAL_PATH_VERSION="${LOCAL_PATH_VERSION:-v0.0.39}"
 
-# Token de um cluster anterior faria os workers falharem no join
-rm -f /vagrant/join-command.sh
-
 cat > /root/kubeadm-config.yml <<KUBEADM
 apiVersion: kubeadm.k8s.io/v1beta4
 kind: InitConfiguration
+bootstrapTokens:
+  - token: "${JOIN_TOKEN:?defina JOIN_TOKEN}"
+    ttl: "0s"
 localAPIEndpoint:
   advertiseAddress: 192.168.56.11
   bindPort: 6443
@@ -34,7 +34,7 @@ cp /etc/kubernetes/admin.conf /home/vagrant/.kube/config
 chown -R vagrant:vagrant /home/vagrant/.kube
 
 export KUBECONFIG=/etc/kubernetes/admin.conf
-# Nas VMs a primeira interface é a NAT do VirtualBox, com o mesmo IP em todas.
+# Nas VMs a primeira interface é a de gerência/NAT do Vagrant.
 # O flannel precisa usar a rede privada para os pods se falarem entre nós.
 curl -fsSL "https://github.com/flannel-io/flannel/releases/download/${FLANNEL_VERSION}/kube-flannel.yml" \
   -o /root/kube-flannel.yml
@@ -45,7 +45,3 @@ kubectl apply -f /root/kube-flannel.yml
 # StorageClass padrão: o kubeadm não traz nenhuma e o PVC do MySQL ficaria Pending
 kubectl apply -f "https://raw.githubusercontent.com/rancher/local-path-provisioner/${LOCAL_PATH_VERSION}/deploy/local-path-storage.yaml"
 kubectl annotate storageclass local-path storageclass.kubernetes.io/is-default-class=true --overwrite
-
-# O token gerado aqui expira em 24h e o arquivo NÃO deve ser versionado (.gitignore)
-kubeadm token create --print-join-command > /vagrant/join-command.sh
-chmod +x /vagrant/join-command.sh

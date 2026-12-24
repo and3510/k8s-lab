@@ -1,56 +1,64 @@
+require "fileutils"
+require "securerandom"
+
 # Padrão mínimo: 1 master + 1 worker, 3,5 GB de RAM no total.
 # Para aumentar, exporte antes de usar o vagrant. Ex.: export WORKERS=2 WORKER_MEM=4096
 WORKERS = Integer(ENV.fetch("WORKERS", "1"))
 # O kubeadm exige pelo menos 1700 MB e 2 CPUs no control-plane.
-MASTER_MEM = ENV.fetch("MASTER_MEM", "2048")
-WORKER_MEM = ENV.fetch("WORKER_MEM", "1536")
+MASTER_MEM = Integer(ENV.fetch("MASTER_MEM", "2048"))
+WORKER_MEM = Integer(ENV.fetch("WORKER_MEM", "1536"))
+
+# Token de join sorteado uma vez e guardado em .vagrant/, fora do git.
+# Assim os workers entram no cluster sem precisar de pasta compartilhada.
+TOKEN_FILE = File.join(__dir__, ".vagrant", "join-token")
+unless File.exist?(TOKEN_FILE)
+  FileUtils.mkdir_p(File.dirname(TOKEN_FILE))
+  File.write(TOKEN_FILE, "#{SecureRandom.hex(3)}.#{SecureRandom.hex(8)}", perm: 0o600)
+end
 
 # Só repassa às VMs o que foi definido; os padrões ficam nos scripts.
 LAB_ENV = ENV.to_h.slice("K8S_VERSION", "CONTAINERD_VERSION", "FLANNEL_VERSION")
+             .merge("JOIN_TOKEN" => File.read(TOKEN_FILE).strip)
+
+NODES = [{ name: "master-1", ip: "192.168.56.11", cpus: 2, memory: MASTER_MEM, script: "master.sh" }] +
+        (1..WORKERS).map do |i|
+          { name: "worker-#{i}", ip: "192.168.56.2#{i}", cpus: 1, memory: WORKER_MEM, script: "worker.sh" }
+        end
 
 Vagrant.configure("2") do |config|
-    (1..1).each do |i|
-        config.vm.define "master-#{i}" do |master|
-            master.vm.box = "ubuntu/jammy64"
-            master.vm.hostname = "master-#{i}"
-            master.vm.network "private_network", ip: "192.168.56.1#{i}"
+  # Imagem oficial do Ubuntu 22.04, disponível para libvirt e VirtualBox
+  config.vm.box = "cloud-image/ubuntu-22.04"
+  config.vm.box_url = "https://alchemy-solutions.github.io/vagrant-cloud-images/boxes/ubuntu-22.04.json"
+  config.vm.synced_folder ".", "/vagrant", disabled: true
 
-            # O repositório inteiro aparece em /k8s-lab dentro da master-1
-            master.vm.synced_folder "..", "/k8s-lab"
+  NODES.each do |node|
+    config.vm.define node[:name] do |vm_config|
+      vm_config.vm.hostname = node[:name]
+      vm_config.vm.network "private_network", ip: node[:ip],
+                                              libvirt__forward_mode: "none",
+                                              libvirt__dhcp_enabled: false
 
-            master.ssh.insert_key = false
-            master.ssh.private_key_path = ['~/.vagrant.d/insecure_private_key', '~/.ssh/id_rsa']
-            master.vm.provision "file", source: "~/.ssh/id_rsa.pub", destination: "~/.ssh/authorized_keys"
-            master.vm.provision "shell", path: "common.sh", env: LAB_ENV
-            master.vm.provision "shell", path: "master.sh", env: LAB_ENV
+      # Cópia do repositório em /k8s-lab. Mudou algo no computador? "vagrant rsync master-1"
+      if node[:name] == "master-1"
+        vm_config.vm.synced_folder "..", "/k8s-lab", type: "rsync",
+                                                     rsync__exclude: [".git/", "vagrant/.vagrant/"]
+      end
 
-            master.vm.provider "virtualbox" do |vb|
-              vb.gui = false
-              vb.linked_clone = true  # as VMs dividem o mesmo disco base
-              vb.cpus = 2
-              vb.memory = MASTER_MEM
-            end
-        end
+      vm_config.vm.provision "shell", path: "common.sh", env: LAB_ENV
+      vm_config.vm.provision "shell", path: node[:script], env: LAB_ENV
+
+      vm_config.vm.provider "libvirt" do |lv|
+        lv.cpus = node[:cpus]
+        lv.memory = node[:memory]
+        lv.machine_virtual_size = 40 # GB; só ocupa no disco o que for usado
+      end
+
+      vm_config.vm.provider "virtualbox" do |vb|
+        vb.gui = false
+        vb.linked_clone = true # as VMs dividem o mesmo disco base
+        vb.cpus = node[:cpus]
+        vb.memory = node[:memory]
+      end
     end
-
-    (1..WORKERS).each do |i|
-        config.vm.define "worker-#{i}" do |worker|
-            worker.vm.box = "ubuntu/jammy64"
-            worker.vm.hostname = "worker-#{i}"
-            worker.vm.network "private_network", ip: "192.168.56.2#{i}"
-
-            worker.ssh.insert_key = false
-            worker.ssh.private_key_path = ['~/.vagrant.d/insecure_private_key', '~/.ssh/id_rsa']
-            worker.vm.provision "file", source: "~/.ssh/id_rsa.pub", destination: "~/.ssh/authorized_keys"
-            worker.vm.provision "shell", path: "common.sh", env: LAB_ENV
-            worker.vm.provision "shell", path: "worker.sh"
-
-            worker.vm.provider "virtualbox" do |vb|
-              vb.gui = false
-              vb.linked_clone = true  # as VMs dividem o mesmo disco base
-              vb.cpus = 1
-              vb.memory = WORKER_MEM
-            end
-        end
-    end
+  end
 end
