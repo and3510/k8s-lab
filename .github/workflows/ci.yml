@@ -1,8 +1,7 @@
 name: ci
 
+# Roda ao abrir ou atualizar um pull request, antes de entrar na main.
 on:
-  push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -21,7 +20,15 @@ jobs:
           go-version-file: app/go.mod
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
-      - run: go build ./...
+      - run: go test -v ./...
+      - uses: ko-build/setup-ko@v0.9
+        with:
+          version: v0.19.2
+      - name: Gerar a imagem sem publicar
+        run: ko build --bare --push=false --platform=linux/amd64 .
+        env:
+          KO_DOCKER_REPO: ghcr.io/and3510/hello-go
+          KO_DEFAULTBASEIMAGE: gcr.io/distroless/static-debian12:nonroot
 
   manifests:
     runs-on: ubuntu-latest
