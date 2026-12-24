@@ -1,0 +1,32 @@
+# Limites por namespace: a ResourceQuota restringe o total e o LimitRange dá
+# valores padrão a containers que não declaram requests/limits.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: quota-lab
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: limite-total
+  namespace: quota-lab
+spec:
+  hard:
+    pods: "3"
+    requests.cpu: 300m
+    requests.memory: 256Mi
+    limits.memory: 512Mi
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: padrao-por-container
+  namespace: quota-lab
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 32Mi
+      default:
+        memory: 64Mi

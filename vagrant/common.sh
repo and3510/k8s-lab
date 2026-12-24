@@ -3,6 +3,8 @@
 set -euo pipefail
 
 K8S_VERSION="${K8S_VERSION:-v1.36}"
+# O Kubernetes 1.36 exige containerd 2.x; o pacote do Ubuntu 22.04 ainda é 1.x.
+CONTAINERD_VERSION="${CONTAINERD_VERSION:-2.3.9}"
 
 # Módulos e sysctl exigidos pela rede de pods (flannel)
 cat > /etc/modules-load.d/k8s.conf <<MODULES
@@ -19,21 +21,35 @@ net.bridge.bridge-nf-call-ip6tables = 1
 SYSCTL
 sysctl --system
 
-# containerd pelo repositório oficial do Docker
+# Módulo usado pelo kube-network-policies (NetworkPolicy)
+echo nfnetlink_queue >> /etc/modules-load.d/k8s.conf
+modprobe nfnetlink_queue 2>/dev/null || {
+  apt-get update
+  apt-get install -y "linux-modules-extra-$(uname -r)" && modprobe nfnetlink_queue
+} || echo "aviso: nfnetlink_queue indisponível, NetworkPolicy pode não funcionar"
+
+# containerd: binário oficial do projeto (sem Docker). O runc vem do Ubuntu e
+# os plugins CNI chegam com o pacote kubernetes-cni, dependência do kubelet.
 apt-get update
-apt-get install -y ca-certificates curl gpg apt-transport-https
-install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-chmod a+r /etc/apt/keyrings/docker.asc
-# shellcheck source=/dev/null
-CODENAME=$(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu ${CODENAME} stable" \
-  > /etc/apt/sources.list.d/docker.list
-apt-get update
-apt-get install -y containerd.io
+apt-get install -y ca-certificates curl gpg apt-transport-https runc
+install -m 0755 -d /etc/apt/keyrings /etc/containerd
+
+ARCH=$(dpkg --print-architecture)
+TARBALL="containerd-${CONTAINERD_VERSION}-linux-${ARCH}.tar.gz"
+BASE_URL="https://github.com/containerd/containerd/releases/download/v${CONTAINERD_VERSION}"
+TMP_DIR=$(mktemp -d)
+curl -fsSL "${BASE_URL}/${TARBALL}" -o "${TMP_DIR}/${TARBALL}"
+curl -fsSL "${BASE_URL}/${TARBALL}.sha256sum" -o "${TMP_DIR}/${TARBALL}.sha256sum"
+(cd "${TMP_DIR}" && sha256sum -c "${TARBALL}.sha256sum")
+tar -C /usr/local -xzf "${TMP_DIR}/${TARBALL}"
+rm -rf "${TMP_DIR}"
+curl -fsSL "https://raw.githubusercontent.com/containerd/containerd/v${CONTAINERD_VERSION}/containerd.service" \
+  -o /etc/systemd/system/containerd.service
+systemctl daemon-reload
+systemctl enable containerd
 
 # kubelet exige cgroup driver systemd
-containerd config default > /etc/containerd/config.toml
+/usr/local/bin/containerd config default > /etc/containerd/config.toml
 sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
 systemctl restart containerd
 
@@ -51,7 +67,7 @@ apt-get install -y kubelet kubeadm kubectl
 apt-mark hold kubelet kubeadm kubectl
 
 # Com duas interfaces (NAT + private_network), o kubelet precisa anunciar o IP da rede privada
-NODE_IP=$(ip -4 -o addr show | awk '/172\.89\.0\./{print $4}' | cut -d/ -f1 | head -1)
+NODE_IP=$(ip -4 -o addr show | awk '/192\.168\.56\./{print $4}' | cut -d/ -f1 | head -1)
 if [ -n "${NODE_IP}" ]; then
   echo "KUBELET_EXTRA_ARGS=--node-ip=${NODE_IP}" > /etc/default/kubelet
   systemctl restart kubelet

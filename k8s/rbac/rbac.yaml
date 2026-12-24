@@ -1,0 +1,35 @@
+# RBAC: a ServiceAccount "leitor" só enxerga pods e logs do namespace rbac-lab.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rbac-lab
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: leitor
+  namespace: rbac-lab
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: leitor-de-pods
+  namespace: rbac-lab
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: leitor-de-pods
+  namespace: rbac-lab
+subjects:
+  - kind: ServiceAccount
+    name: leitor
+    namespace: rbac-lab
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: leitor-de-pods

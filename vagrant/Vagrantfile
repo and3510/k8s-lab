@@ -1,20 +1,30 @@
+# Memória das VMs em MB. Ex.: WORKER_MEM=4096 vagrant up
+MASTER_MEM = ENV.fetch("MASTER_MEM", "2048")
+WORKER_MEM = ENV.fetch("WORKER_MEM", "2048")
+
+# Só repassa às VMs o que foi definido; os padrões ficam nos scripts.
+LAB_ENV = ENV.to_h.slice("K8S_VERSION", "CONTAINERD_VERSION", "FLANNEL_VERSION")
+
 Vagrant.configure("2") do |config|
     (1..1).each do |i|
         config.vm.define "master-#{i}" do |master|
             master.vm.box = "ubuntu/jammy64"
             master.vm.hostname = "master-#{i}"
-            master.vm.network "private_network", ip: "172.89.0.1#{i}"
+            master.vm.network "private_network", ip: "192.168.56.1#{i}"
+
+            # O repositório inteiro aparece em /k8s-lab dentro da master-1
+            master.vm.synced_folder "..", "/k8s-lab"
 
             master.ssh.insert_key = false
             master.ssh.private_key_path = ['~/.vagrant.d/insecure_private_key', '~/.ssh/id_rsa']
             master.vm.provision "file", source: "~/.ssh/id_rsa.pub", destination: "~/.ssh/authorized_keys"
-            master.vm.provision "shell", path: "common.sh"
-            master.vm.provision "shell", path: "master.sh"
+            master.vm.provision "shell", path: "common.sh", env: LAB_ENV
+            master.vm.provision "shell", path: "master.sh", env: LAB_ENV
 
             master.vm.provider "virtualbox" do |vb|
               vb.gui = false
               vb.cpus = 2
-              vb.memory = "2048"
+              vb.memory = MASTER_MEM
             end
         end
     end
@@ -23,18 +33,18 @@ Vagrant.configure("2") do |config|
         config.vm.define "worker-#{i}" do |worker|
             worker.vm.box = "ubuntu/jammy64"
             worker.vm.hostname = "worker-#{i}"
-            worker.vm.network "private_network", ip: "172.89.0.2#{i}"
+            worker.vm.network "private_network", ip: "192.168.56.2#{i}"
 
             worker.ssh.insert_key = false
             worker.ssh.private_key_path = ['~/.vagrant.d/insecure_private_key', '~/.ssh/id_rsa']
             worker.vm.provision "file", source: "~/.ssh/id_rsa.pub", destination: "~/.ssh/authorized_keys"
-            worker.vm.provision "shell", path: "common.sh"
+            worker.vm.provision "shell", path: "common.sh", env: LAB_ENV
             worker.vm.provision "shell", path: "worker.sh"
 
             worker.vm.provider "virtualbox" do |vb|
               vb.gui = false
               vb.cpus = 1
-              vb.memory = "2048"
+              vb.memory = WORKER_MEM
             end
         end
     end

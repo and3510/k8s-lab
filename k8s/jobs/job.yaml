@@ -1,0 +1,17 @@
+# Job: roda até completar 3 execuções, 2 por vez, e some 10 min depois.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: contagem
+spec:
+  completions: 3
+  parallelism: 2
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: contagem
+          image: busybox:1.36
+          command: ["sh", "-c", "for i in 1 2 3 4 5; do echo passo $i; sleep 1; done"]
