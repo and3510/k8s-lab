@@ -9,7 +9,7 @@ spec:
     kind: Deployment
     name: goserver
   minReplicas: 1
-  maxReplicas: 30
+  maxReplicas: 5
   metrics:
     - type: Resource
       resource:

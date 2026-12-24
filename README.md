@@ -17,7 +17,7 @@ No seu computador não é preciso instalar Kubernetes, `kubectl` nem Docker. Den
 
 ```
 .
-├── vagrant/                 # cluster kubeadm: 1 control-plane + 2 workers
+├── vagrant/                 # cluster kubeadm: 1 control-plane + 1 worker (ajustável)
 ├── app/                     # goserver: código Go do app usado nos manifests
 ├── scripts/                 # instalação de Helm, monitoramento, Argo CD e backup do etcd
 ├── monitoring/              # values do kube-prometheus-stack
@@ -41,11 +41,11 @@ No seu computador não é preciso instalar Kubernetes, `kubectl` nem Docker. Den
 
 ## 1. Subindo o cluster
 
-No seu computador: VirtualBox, Vagrant e um par de chaves em `~/.ssh/id_rsa` (só a chave pública é copiada para as VMs). As 3 VMs usam 6 GB de RAM no total.
+No seu computador: VirtualBox, Vagrant e um par de chaves em `~/.ssh/id_rsa` (só a chave pública é copiada para as VMs). O padrão é o mínimo: 2 VMs e 3,5 GB de RAM no total.
 
 ```bash
 cd vagrant
-vagrant up                      # master-1 (192.168.56.11), worker-1 (.21) e worker-2 (.22)
+vagrant up                      # master-1 (192.168.56.11) e worker-1 (192.168.56.21)
 vagrant ssh master-1
 ```
 
@@ -61,8 +61,14 @@ kubectl get nodes -o wide
 | `vagrant halt` | desliga as VMs e libera a memória |
 | `vagrant up` | liga de novo |
 | `vagrant destroy -f` | apaga o cluster inteiro |
-| `WORKER_MEM=4096 vagrant up` | cria os workers com 4 GB (recomendado para as seções 7 e 8) |
-| `vagrant reload` | reinicia as VMs aplicando mudanças de memória |
+
+Para um laboratório maior, exporte as variáveis **antes** do `vagrant up` e mantenha-as nos comandos seguintes (`halt`, `destroy`...), senão o Vagrant volta ao padrão:
+
+| Variável | Padrão | Quando aumentar |
+|---|---|---|
+| `WORKERS` | `1` | `2` para manutenção e queda de nó (seções 6 e 9) |
+| `WORKER_MEM` | `1536` MB | `4096` para Grafana ou Argo CD (seções 7 e 8) |
+| `MASTER_MEM` | `2048` MB | não precisa |
 
 O que os scripts fazem:
 
@@ -158,7 +164,7 @@ kubectl -n quota-lab create deployment teste --image=nginx:1.27 --replicas=5
 kubectl -n quota-lab describe resourcequota limite-total
 ```
 
-**Manutenção de nó**: o PodDisruptionBudget mantém ao menos uma réplica no ar.
+**Manutenção de nó** (precisa de `WORKERS=2`; com um só worker o `drain` fica travado): o PodDisruptionBudget mantém ao menos uma réplica no ar.
 
 ```bash
 kubectl apply -f k8s/scheduling/
@@ -169,14 +175,14 @@ kubectl uncordon worker-1
 
 O `drain` também remove os outros pods do nó. Pods avulsos, sem Deployment, fazem o comando parar.
 
-## 7. Helm, Prometheus e Grafana
+## 7. Helm, Prometheus e Grafana (opcional, `WORKER_MEM=4096`)
 
 ```bash
 ./scripts/instala-helm.sh
 ./scripts/instala-monitoramento.sh      # Grafana em http://192.168.56.11:30030
 ```
 
-## 8. GitOps com Argo CD
+## 8. GitOps com Argo CD (opcional, `WORKER_MEM=4096`)
 
 ```bash
 ./scripts/instala-argocd.sh             # https://192.168.56.11:30443
@@ -189,7 +195,7 @@ A partir daí o Argo CD aplica o que estiver em `k8s/app` na `main` e desfaz mud
 
 - **Backup do etcd**: `./scripts/backup-etcd.sh` grava um snapshot em `/var/backups/etcd`, dentro da VM. O arquivo contém os Secrets do cluster. Restauração: [documentação oficial](https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/#restoring-an-etcd-cluster).
 - **Upgrade de versão**: crie o cluster com `K8S_VERSION=v1.35 vagrant up` e siga o [guia do kubeadm](https://kubernetes.io/docs/tasks/administer-cluster/kubeadm/kubeadm-upgrade/) até a 1.36.
-- **Queda de nó**: `vagrant halt worker-1` no seu computador e `kubectl get nodes,pods -o wide -w` na `master-1`. Os pods levam cerca de 5 minutos para serem recriados em outro nó.
+- **Queda de nó** (precisa de `WORKERS=2`): `vagrant halt worker-1` no seu computador e `kubectl get nodes,pods -o wide -w` na `master-1`. Os pods levam cerca de 5 minutos para serem recriados em outro nó.
 
 ## Limites do laboratório
 

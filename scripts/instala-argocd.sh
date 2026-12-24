@@ -1,5 +1,5 @@
 #!/bin/bash
-# Argo CD exposto por NodePort. Recomendado: workers com 4 GB (WORKER_MEM=4096).
+# Argo CD exposto por NodePort. Recomendado: worker com 4 GB (WORKER_MEM=4096).
 set -euo pipefail
 
 ARGOCD_VERSION="${ARGOCD_VERSION:-v3.6.7}"
