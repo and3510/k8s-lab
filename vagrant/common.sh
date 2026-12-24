@@ -6,6 +6,11 @@ K8S_VERSION="${K8S_VERSION:-v1.36}"
 # O Kubernetes 1.36 exige containerd 2.x; o pacote do Ubuntu 22.04 ainda é 1.x.
 CONTAINERD_VERSION="${CONTAINERD_VERSION:-2.3.9}"
 
+# Na primeira subida, espera o cloud-init e o apt automático liberarem o sistema
+cloud-init status --wait >/dev/null || true
+echo 'DPkg::Lock::Timeout "300";' > /etc/apt/apt.conf.d/99lab-lock
+chsh -s /bin/bash vagrant
+
 # Módulos e sysctl exigidos pela rede de pods (flannel)
 cat > /etc/modules-load.d/k8s.conf <<MODULES
 overlay
