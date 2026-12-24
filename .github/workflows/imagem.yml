@@ -1,0 +1,44 @@
+name: imagem
+
+# Gera a imagem do goserver com o ko (sem Docker e sem Dockerfile).
+# Em pull request só compila; na main publica em ghcr.io/and3510/hello-go.
+# Mudou o app? Aumente TAG aqui e a versão nos manifests (k8s/app e k8s/basics).
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/imagem.yml"]
+  pull_request:
+    paths: ["app/**", ".github/workflows/imagem.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  TAG: v8.0
+  KO_DOCKER_REPO: ghcr.io/and3510/hello-go
+  KO_DEFAULTBASEIMAGE: gcr.io/distroless/static-debian12:nonroot
+
+jobs:
+  imagem:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: app/go.mod
+      - uses: ko-build/setup-ko@v0.9
+        with:
+          version: v0.19.2
+      - name: Compilar sem publicar
+        if: github.ref != 'refs/heads/main'
+        run: ko build --bare --push=false --platform=linux/amd64 --tags "$TAG" .
+      - name: Publicar
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | ko login ghcr.io --username "${{ github.actor }}" --password-stdin
+          ko build --bare --platform=linux/amd64 --tags "$TAG" .

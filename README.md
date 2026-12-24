@@ -114,7 +114,7 @@ kubectl run -it --rm carga --image=busybox:1.36 --restart=Never -- \
 kubectl get hpa goserver-hpa -w
 ```
 
-Os manifests usam a imagem já publicada `and3510/hello-go:v7.0`; não é preciso construir nada.
+Os manifests usam `ghcr.io/and3510/hello-go:v8.0`, gerada pelo [GitHub Actions](.github/workflows/imagem.yml) a partir de `app/` com o [ko](https://ko.build), sem Docker. Em um fork, publique a sua e deixe o pacote público no GitHub.
 
 ## 4. StatefulSet (MySQL)
 
