@@ -11,7 +11,7 @@
 
 Laboratório de estudos de **Kubernetes** que roda **inteiro dentro de VMs**: um cluster **kubeadm** de verdade (Vagrant com libvirt/KVM ou VirtualBox) e manifests que mostram, com um app Go próprio, os recursos mais usados no dia a dia.
 
-No seu computador não é preciso instalar Kubernetes, `kubectl` nem Docker. Dentro das VMs, quem roda os containers é o **containerd**.
+No seu computador não é preciso instalar Kubernetes, `kubectl` nem Docker (se quiser usar `kubectl` e `helm` locais, veja a [seção 1](#kubectl-e-helm-no-seu-computador-opcional)). Dentro das VMs, quem roda os containers é o **containerd**.
 
 ## O que tem aqui
 
@@ -82,6 +82,20 @@ O que os scripts fazem:
 - [`worker.sh`](vagrant/worker.sh): espera a API do master e entra no cluster.
 
 > O token de join é sorteado no primeiro uso e fica em `vagrant/.vagrant/`, fora do git.
+
+### kubectl e helm no seu computador (opcional)
+
+Se você tem `kubectl` e `helm` instalados no seu computador, dá para usar o cluster sem entrar na VM. A cada `vagrant up` da `master-1`, o Vagrantfile copia o kubeconfig do cluster para `vagrant/.vagrant/kubeconfig`, fora do git. Basta apontar para ele, a partir da raiz do repositório:
+
+```bash
+export KUBECONFIG="$PWD/vagrant/.vagrant/kubeconfig"
+kubectl get nodes -o wide
+helm list -A
+```
+
+Os comandos das próximas seções e os scripts de `scripts/` funcionam iguais daqui, exceto o `instala-helm.sh`, que só serve para a VM. Depois de um `vagrant destroy`, o próximo `vagrant up` gera certificados novos e substitui o arquivo.
+
+> Esse kubeconfig é de administrador do cluster: não o copie para o repositório. Se o `kubectl` não conectar, confira se o computador tem um IP na rede do laboratório com `ip -br a | grep 192.168.56`.
 
 ## 2. Addons
 
