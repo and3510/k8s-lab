@@ -16,6 +16,10 @@ unless File.exist?(TOKEN_FILE)
   File.write(TOKEN_FILE, "#{SecureRandom.hex(3)}.#{SecureRandom.hex(8)}", perm: 0o600)
 end
 
+# kubeconfig do cluster copiado da master-1 a cada "vagrant up", para usar kubectl
+# e helm no seu computador: export KUBECONFIG="$PWD/.vagrant/kubeconfig"
+KUBECONFIG_FILE = File.join(__dir__, ".vagrant", "kubeconfig")
+
 # Só repassa às VMs o que foi definido; os padrões ficam nos scripts.
 LAB_ENV = ENV.to_h.slice("K8S_VERSION", "CONTAINERD_VERSION", "FLANNEL_VERSION")
              .merge("JOIN_TOKEN" => File.read(TOKEN_FILE).strip)
@@ -56,6 +60,23 @@ Vagrant.configure("2") do |config|
       if node[:name] == "master-1"
         vm_config.vm.synced_folder "..", "/k8s-lab", type: "rsync",
                                                      rsync__exclude: [".git/", "vagrant/.vagrant/"]
+
+        # O Ruby do gatilho roda no seu computador e lê o arquivo pela conexão SSH do Vagrant.
+        # Depois de um "vagrant destroy" o kubeadm gera certificados novos e o arquivo é trocado.
+        vm_config.trigger.after :up, :provision, :reload do |t|
+          t.info = "Copiando o kubeconfig para vagrant/.vagrant/kubeconfig"
+          t.ruby do |env, machine|
+            conf = +""
+            status = machine.communicate.sudo("cat /etc/kubernetes/admin.conf", error_check: false) do |type, data|
+              conf << data if type == :stdout
+            end
+            if status.zero?
+              File.write(KUBECONFIG_FILE, conf, perm: 0o600)
+            else
+              env.ui.warn("admin.conf ainda não existe na master-1; o kubeconfig não foi copiado.")
+            end
+          end
+        end
       end
 
       vm_config.vm.provision "shell", path: "common.sh", env: LAB_ENV
